@@ -91,3 +91,15 @@ test("The unit a fixture declares arrives as something the scale bar can measure
   expect(source.loader[0].meta?.physicalSizes?.x?.unit).toBe("micrometer");
   expect(scaleBarUnit(source.loader[0].meta?.physicalSizes?.x?.unit)).toBe("\u00B5m");
 });
+
+test("A v0.4 label image without an omero block keeps its colours", async () => {
+  // A label image need carry no `omero` block before 0.5, so its version has to be found
+  // in `multiscales`. Missed, it is parsed as a plain image and `image-label` is dropped.
+  const [source] = await createSourceData({ source: `${origin}/image-labels-v04.zarr` });
+
+  expect(source.labels?.map((label) => label.name)).toEqual(["cells"]);
+  expect(source.labels?.[0].colors).toEqual([
+    { labelValue: 1, rgba: [255, 0, 0, 255] },
+    { labelValue: 2, rgba: [0, 0, 255, 255] },
+  ]);
+});

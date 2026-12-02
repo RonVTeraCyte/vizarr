@@ -98,8 +98,12 @@ export function narrowVersionAndType(data: object): { version: Versions | undefi
       return { version: hasVersion.data.version, type: type };
     }
   }
-  //Else, the version may be stored at the multiscales key of a multiscales image
-  if (type === "image") {
+  //Else, the version may be stored at the multiscales key of a multiscales image. A label
+  //image is a multiscales image too, with `image-label` beside it, and before 0.5 it need
+  //carry no `omero` block, so its version is found the same way. Left undetected, it falls
+  //through to the brute-force parse, matches the plain image schema first, and loses its
+  //`image-label` metadata -- the colours and properties -- on the way.
+  if (type === "image" || type === "label") {
     const multiscales = isImageSchema.parse(parsedData).multiscales;
     const hasVersion = hasVersionSchema.safeParse(multiscales[0]);
     if (hasVersion.success) {
