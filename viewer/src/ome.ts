@@ -262,7 +262,7 @@ export async function loadWell(
     const field = row * cols + column;
     const imgSource =
       typeof config.source === "string" && grp.path && !Number.isNaN(row) && !Number.isNaN(column)
-        ? utils.join(config.source, imgPaths[field])
+        ? utils.joinUrlPath(config.source, imgPaths[field])
         : undefined;
     if (config.onClick) {
       info.layer = undefined;
@@ -277,7 +277,7 @@ export async function loadWell(
       if (typeof config.source !== "string" || !grp.path || Number.isNaN(row) || Number.isNaN(column)) {
         return undefined;
       }
-      return utils.join(config.source, imgPaths[row * cols + column]);
+      return utils.joinUrlPath(config.source, imgPaths[row * cols + column]);
     };
   }
   return sourceData;
@@ -404,7 +404,7 @@ export async function loadPlate(
     const { row, column } = gridCoord;
     const imgSource =
       typeof config.source === "string" && grp.path && !Number.isNaN(row) && !Number.isNaN(column)
-        ? utils.join(config.source, rows[row], columns[column])
+        ? utils.joinUrlPath(config.source, rows[row], columns[column])
         : undefined;
     if (config.onClick) {
       info.layer = undefined;
@@ -417,7 +417,7 @@ export async function loadPlate(
       if (typeof config.source !== "string" || !grp.path || Number.isNaN(row) || Number.isNaN(column)) {
         return undefined;
       }
-      return utils.join(config.source, rows[row], columns[column]);
+      return utils.joinUrlPath(config.source, rows[row], columns[column]);
     };
   }
   return sourceData;
@@ -602,7 +602,13 @@ async function loadOmeImageLabel(
   coordinateSystem?: string,
 ): Promise<ImageLabels[number]> {
   const store = root.store as zarr.FetchStore;
-  const url = new URL(root.path.replace(/^\/+/, ""), store.url).href;
+  // Resolving a relative path against a url drops the base's query string, which on a
+  // signed url is the signature: the label would be requested unsigned and refused.
+  // The store kept the query for every key it read; this url has to keep it too.
+  const base = new URL(store.url);
+  const labelUrl = new URL(root.path.replace(/^\/+/, ""), base);
+  labelUrl.search = base.search;
+  const url = labelUrl.href;
   const node = await openZarrRoot(url);
   const parsedAttrs = parse(node.attrs);
   // Unlike the callers that only probe what a group is, this one cannot proceed without

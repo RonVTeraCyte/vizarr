@@ -2,6 +2,7 @@ import type { z } from "zod";
 import { createSourceData } from "../io";
 import * as bf2raw from "../parsers/bioformats2raw";
 import type { ImageLayerConfig, SourceData } from "../state";
+import { joinUrlPath } from "../utils";
 
 import * as xml2js from "xml-js";
 import * as zarr from "zarrita";
@@ -110,7 +111,7 @@ export async function getBf2RawImagePaths(
 }
 
 export async function getBf2rawOMEXML(source: string) {
-  const url = `${source}/${XML_METADATA_LOCATION}/${XML_METADATA_FILE_NAME}`.replace(/([^:]\/)\/+/g, "$1");
+  const url = joinUrlPath(source, XML_METADATA_LOCATION, XML_METADATA_FILE_NAME);
   const xml = await fetch(url);
 
   const xmlString = await xml.text();
@@ -126,7 +127,7 @@ export async function loadBf2Raw(
   if ("plate" in metadata) {
     return createSourceData(config);
   }
-  const url = `${config.source}/${XML_METADATA_LOCATION}/${XML_METADATA_FILE_NAME}`.replace(/([^:]\/)\/+/g, "$1");
+  const url = joinUrlPath(String(config.source), XML_METADATA_LOCATION, XML_METADATA_FILE_NAME);
 
   const xml = await fetch(url);
 
@@ -147,7 +148,7 @@ export async function loadBf2Raw(
   }
   const results = await Promise.all(
     series.flatMap((imagePath) => {
-      const url = `${config.source}/${imagePath}`.replace(/([^:]\/)\/+/g, "$1");
+      const url = joinUrlPath(String(config.source), imagePath);
       return createSourceData({ source: url, label: config.label });
     }),
   );
