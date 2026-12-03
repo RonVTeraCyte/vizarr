@@ -196,6 +196,30 @@ export function join(...args: (string | undefined)[]) {
     .join("/");
 }
 
+/**
+ * Append path segments to a source url, keeping its query string and fragment at the end.
+ *
+ * A signed url -- an Azure SAS, an S3 presigned url, a token in the query -- only opens
+ * when its query string comes last. `join` would put the segments after it, giving
+ * `plate.zarr?sig=…/A/1`, which the server reads as the plate with a corrupted signature.
+ * zarrita's FetchStore already carries the query onto every key it reads; this is for
+ * the places that build a source url of their own, such as drilling into a well.
+ *
+ * The query is moved as a string rather than through `URL`, so a signature comes back
+ * byte for byte: re-serialising it can change its percent-encoding, and the server then
+ * rejects it. Anything that is not an absolute url (a local path) is joined as before.
+ */
+export function joinUrlPath(source: string, ...segments: (string | undefined)[]): string {
+  const parts = segments.filter((s): s is string => s !== undefined).map((s) => s.replace(/^\/+|\/+$/g, ""));
+  if (!/^[a-z][a-z\d+.-]*:\/\//i.test(source)) {
+    return join(source, ...parts);
+  }
+  const at = source.search(/[?#]/);
+  const base = at === -1 ? source : source.slice(0, at);
+  const suffix = at === -1 ? "" : source.slice(at);
+  return `${join(base, ...parts.filter((p) => p !== ""))}${suffix}`;
+}
+
 export function getAxisLabels(
   arr: zarr.Array<zarr.DataType, zarr.Readable>,
   axis_labels?: string[],

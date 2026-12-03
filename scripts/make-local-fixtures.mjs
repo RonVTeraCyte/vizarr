@@ -130,6 +130,58 @@ function writeImageV2(dir, { name, channels = 2, size = 32, depth = 2, version =
   });
 }
 
+/**
+ * An image with one label image beside it, in the `labels` group OME-NGFF puts it in.
+ *
+ * Shaped as label images commonly are in practice -- the image's five axes with a single
+ * channel, uint32 -- and holding two objects on a background of 0, so that a reader that
+ * returned the wrong plane, or a flat one, would show it.
+ */
+function writeImageWithLabelsV2(dir, { name, size = 32, depth = 2, version = "0.4" }) {
+  writeImageV2(dir, { name, size, depth, version });
+  const levels = levelsFor({ size, depth });
+  const labelsDir = path.join(dir, "labels");
+  writeJson(path.join(labelsDir, ".zgroup"), { zarr_format: 2 });
+  writeJson(path.join(labelsDir, ".zattrs"), { labels: ["cells"] });
+
+  const cellsDir = path.join(labelsDir, "cells");
+  writeJson(path.join(cellsDir, ".zgroup"), { zarr_format: 2 });
+  writeJson(path.join(cellsDir, ".zattrs"), {
+    multiscales: multiscales({ levels, version, name: "cells" }),
+    "image-label": {
+      version,
+      colors: [
+        { "label-value": 1, rgba: [255, 0, 0, 255] },
+        { "label-value": 2, rgba: [0, 0, 255, 255] },
+      ],
+    },
+  });
+  levels.forEach((edge, index) => {
+    const levelDir = path.join(cellsDir, String(index));
+    writeJson(path.join(levelDir, ".zarray"), {
+      zarr_format: 2,
+      shape: [1, 1, 1, edge, edge],
+      chunks: [1, 1, 1, edge, edge],
+      dtype: "<u4",
+      compressor: null,
+      fill_value: 0,
+      order: "C",
+      filters: null,
+      dimension_separator: "/",
+    });
+    // Object 1 fills the top-left quarter, object 2 the bottom-right; the rest is 0.
+    const plane = new Uint32Array(edge * edge);
+    const half = edge / 2;
+    for (let y = 0; y < edge; y++) {
+      for (let x = 0; x < edge; x++) {
+        if (x < half && y < half) plane[y * edge + x] = 1;
+        else if (x >= half && y >= half) plane[y * edge + x] = 2;
+      }
+    }
+    write(path.join(levelDir, "0", "0", "0", "0", "0"), Buffer.from(plane.buffer));
+  });
+}
+
 // ---------------------------------------------------------------------------
 // zarr v3, which OME-NGFF 0.5 is written in.
 // ---------------------------------------------------------------------------
@@ -434,6 +486,7 @@ function writeTableV3(dir) {
 const fixtures = [
   ["image-v04.zarr", (dir) => writeImageV2(dir, { name: "Local image v0.4" })],
   ["image-v05.zarr", (dir) => writeImageV3(dir, { name: "Local image v0.5" })],
+  ["image-labels-v04.zarr", (dir) => writeImageWithLabelsV2(dir, { name: "Local image with labels v0.4" })],
   ["plate-v04.zarr", (dir) => writePlateV2(dir, { name: "Local plate v0.4" })],
   ["table-zarr2.zarr", (dir) => writeTableV2(dir)],
   ["table-zarr3.zarr", (dir) => writeTableV3(dir)],

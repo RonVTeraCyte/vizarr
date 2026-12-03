@@ -13,14 +13,29 @@ const ROOT = path.resolve(__dirname, "..", "..", "fixtures", "local");
  * Loopback rather than a file:// store on purpose. The store is the part most likely
  * to break on a dependency upgrade, and reading bytes off disk would not exercise it.
  */
-export async function startFixtureServer(): Promise<{ url: string; close: () => Promise<void> }> {
+export async function startFixtureServer(
+  options: {
+    /**
+     * A query string every request must carry exactly, as a signed url's does (an Azure
+     * SAS, an S3 presigned url). Anything else is refused with 403, which is how such a
+     * server answers an unsigned or mangled request -- so a url built without its
+     * signature fails here as it would in production, rather than quietly succeeding.
+     */
+    requiredQuery?: string;
+  } = {},
+): Promise<{ url: string; close: () => Promise<void> }> {
   const server: Server = http.createServer((req, res) => {
     // Vizarr is served from a different origin to the data it reads, so the fixture
     // server answers as a public bucket does.
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
 
-    const requested = decodeURIComponent((req.url ?? "/").split("?")[0]);
+    const [pathPart, ...queryParts] = (req.url ?? "/").split("?");
+    if (options.requiredQuery !== undefined && queryParts.join("?") !== options.requiredQuery) {
+      res.writeHead(403).end();
+      return;
+    }
+    const requested = decodeURIComponent(pathPart);
     const file = path.join(ROOT, requested);
     // Nothing outside the fixture directory is served, whatever the path says.
     if (!file.startsWith(`${ROOT}${path.sep}`)) {
