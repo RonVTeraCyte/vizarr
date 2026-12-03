@@ -339,7 +339,12 @@ export async function loadPlate(
     utils.assert("well" in wellAttrs, "Path for image is not valid, not a well.");
     const images = wellAttrs.well.images;
     return {
+      wellPath,
       imagePath: utils.join(wellPath, pickImage(images).path),
+      // The well's only image, where it has just one: a click on the plate then opens
+      // that image rather than a well view with a single field in it, so the image's
+      // labels are one click away rather than two.
+      onlyImagePath: images.length === 1 ? images[0].path : undefined,
       // Which acquisitions this well was actually imaged in.
       acquisitionIds: images.flatMap((image) => (image.acquisition === undefined ? [] : [image.acquisition])),
     };
@@ -413,11 +418,17 @@ export async function loadPlate(
     }
   };
   if (!config.onClick) {
+    // Keyed by the plate's own well path, as the cell's row and column name it.
+    const onlyImageByWell = new Map(wells.map((well) => [well.wellPath, well.onlyImagePath]));
     sourceData.resolveCellSource = ({ row, column }) => {
       if (typeof config.source !== "string" || !grp.path || Number.isNaN(row) || Number.isNaN(column)) {
         return undefined;
       }
-      return utils.joinUrlPath(config.source, rows[row], columns[column]);
+      // A well with one image goes straight to it; a well with several opens as a grid
+      // of its fields, to choose between. Only the viewer's own navigation skips the
+      // well: a host's onClick above is still handed the well, as it always has been.
+      const onlyImage = onlyImageByWell.get(`${rows[row]}/${columns[column]}`);
+      return utils.joinUrlPath(config.source, rows[row], columns[column], onlyImage);
     };
   }
   return sourceData;

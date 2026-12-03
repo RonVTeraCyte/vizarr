@@ -86,11 +86,25 @@ describe("a server that requires a signature", () => {
   test("drilling into a well from a plate keeps the signature, and the well opens", async () => {
     const [plate] = await createSourceData({ source: `${origin}/plate-v04.zarr?${SIGNATURE}` });
 
-    const wellUrl = plate.resolveCellSource?.({ row: 0, column: 1 });
-    expect(wellUrl).toBe(`${origin}/plate-v04.zarr/A/2?${SIGNATURE}`);
+    // A/1 holds two fields, so it opens as a well to choose between them.
+    const wellUrl = plate.resolveCellSource?.({ row: 0, column: 0 });
+    expect(wellUrl).toBe(`${origin}/plate-v04.zarr/A/1?${SIGNATURE}`);
 
     const [well] = await createSourceData({ source: wellUrl as string });
-    expect(well.loaders?.map((loader) => loader.name)).toEqual(["0"]);
+    expect(well.loaders?.map((loader) => loader.name)).toEqual(["0", "1"]);
+  });
+
+  test("a well with a single field opens that field directly, keeping the signature", async () => {
+    const [plate] = await createSourceData({ source: `${origin}/plate-v04.zarr?${SIGNATURE}` });
+
+    // A/2 holds one field: a well view of it would be one more click with nothing to choose.
+    const fieldUrl = plate.resolveCellSource?.({ row: 0, column: 1 });
+    expect(fieldUrl).toBe(`${origin}/plate-v04.zarr/A/2/0?${SIGNATURE}`);
+
+    const [field] = await createSourceData({ source: fieldUrl as string });
+    expect(field.loader[0].shape).toEqual([1, 1, 1, 16, 16]);
+    // An image, not a grid of one.
+    expect(field.loaders).toBeUndefined();
   });
 
   test("drilling into a field from a well keeps the signature, and the field opens", async () => {
